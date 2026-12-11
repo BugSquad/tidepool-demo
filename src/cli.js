@@ -1,19 +1,27 @@
 #!/usr/bin/env node
-// tidepool <port> [YYYY-MM-DD]   print the day's tide table (UTC)
+// tidepool <port> [YYYY-MM-DD] [--units m|ft]   print the day's tide table (UTC)
 // tidepool --list                list the known ports
 // Add --format text|json|csv (or --json) anywhere for machine-readable output.
 import { listPorts, findPort, tideTable } from "./tides.js";
 import { toCsv } from "./format.js";
 
 const USAGE =
-  "usage: tidepool <port> [YYYY-MM-DD]\n" +
+  "usage: tidepool <port> [YYYY-MM-DD] [--units m|ft]\n" +
   "       tidepool --list\n" +
   "       tidepool ... [--format text|json|csv] [--json]";
 const FORMATS = ["text", "json", "csv"];
 const ROW_FIELDS = ["port", "date", "at", "time", "type", "height", "unit", "timezone"];
 
 function parseArgs(argv) {
-  const opts = { help: false, list: false, format: "text", formatError: null, positional: [] };
+  const opts = {
+    help: false,
+    list: false,
+    format: "text",
+    formatError: null,
+    units: "m",
+    unitsError: null,
+    positional: [],
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help") opts.help = true;
@@ -34,6 +42,21 @@ function parseArgs(argv) {
       }
       if (FORMATS.includes(value)) opts.format = value;
       else if (opts.formatError === null) opts.formatError = value;
+    } else if (a === "--units" || a.startsWith("--units=")) {
+      let value;
+      if (a === "--units") {
+        const next = argv[i + 1];
+        if (next !== undefined && !next.startsWith("--")) {
+          value = next;
+          i++;
+        } else {
+          value = "";
+        }
+      } else {
+        value = a.slice("--units=".length);
+      }
+      if (value === "m" || value === "ft") opts.units = value;
+      else if (opts.unitsError === null) opts.unitsError = value;
     } else opts.positional.push(a);
   }
   return opts;
@@ -43,8 +66,19 @@ function printJson(value) {
   process.stdout.write(JSON.stringify(value, null, 2) + "\n");
 }
 
+// Round displayed heights and converted feet to one decimal.
+function formatHeight(heightM, units) {
+  const height = units === "ft" ? heightM * 3.28084 : heightM;
+  return { height: Number(height.toFixed(1)), unit: units };
+}
+
 function main(argv) {
   const opts = parseArgs(argv);
+
+  if (opts.unitsError !== null) {
+    console.error(`unknown units: ${opts.unitsError} (use m or ft)`);
+    return 1;
+  }
 
   if (opts.formatError !== null) {
     console.error(`unknown format: ${opts.formatError} (try text, json or csv)`);
@@ -75,7 +109,8 @@ function main(argv) {
   if (opts.format === "text") {
     console.log(`${port.name}, ${date} (UTC)`);
     for (const row of tideTable(arg, date)) {
-      console.log(`  ${row.time}  ${row.type.padEnd(4)}  ${row.heightM.toFixed(1)} m`);
+      const { height, unit } = formatHeight(row.heightM, opts.units);
+      console.log(`  ${row.time}  ${row.type.padEnd(4)}  ${height.toFixed(1)} ${unit}`);
     }
     return 0;
   }
@@ -87,8 +122,9 @@ function main(argv) {
     at: row.at,
     time: row.time,
     type: row.type,
-    height: row.heightM,
-    unit: "m",
+    // Preserve raw metre precision in machine-readable output.
+    height: opts.units === "m" ? row.heightM : formatHeight(row.heightM, opts.units).height,
+    unit: opts.units,
     timezone: "UTC",
   }));
   if (opts.format === "json") printJson(records);
