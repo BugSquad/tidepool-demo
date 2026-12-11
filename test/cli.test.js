@@ -74,7 +74,7 @@ test("unsupported or missing units fail before printing any output", () => {
   }
 });
 
-test("JSON and CSV share the selected units and rounded heights", () => {
+test("JSON and CSV share the selected units and heights rounded to one decimal", () => {
   const json = run("--units=ft", "gull-point", "2026-01-01", "--json");
   assert.equal(json.code, 0);
   assert.equal(json.stderr, "");
@@ -89,7 +89,7 @@ test("JSON and CSV share the selected units and rounded heights", () => {
   assert.equal(csv.code, 0);
   assert.equal(csv.stderr, "");
   assert.match(csv.stdout, /03:12,high,13\.8,ft,UTC\n/);
-  assert.match(csv.stdout, /09:24,low,2,ft,UTC\n/);
+  assert.match(csv.stdout, /09:24,low,2\.0,ft,UTC\n/);
 });
 
 test("JSON and CSV preserve raw metre precision by default and with --units=m", () => {
@@ -192,8 +192,8 @@ test("--list and --help are recognised after other arguments", () => {
   assert.equal(run("--json", "--list").code, 0);
   const help = run("gull-point", "--help");
   assert.equal(help.code, 0);
-  assert.match(help.stdout, /^usage: tidepool <port> \[YYYY-MM-DD\] \[--units m\|ft\]\n/);
-  assert.match(help.stdout, /--format text\|json\|csv/);
+  assert.match(help.stdout, /^usage: tidepool <port> \[YYYY-MM-DD\]\n/);
+  assert.match(help.stdout, /tidepool \.\.\. \[--units m\|ft\] \[--format text\|json\|csv\] \[--json\]$/m);
 });
 
 test("an unknown port is an error in every format", () => {
