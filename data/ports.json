@@ -1,0 +1,5 @@
+[
+  { "id": "gull-point", "name": "Gull Point", "firstHigh": "2026-01-01T03:12:00Z", "meanHighM": 4.2, "meanLowM": 0.6 },
+  { "id": "saltmarsh", "name": "Saltmarsh", "firstHigh": "2026-01-01T05:47:00Z", "meanHighM": 3.1, "meanLowM": 0.9 },
+  { "id": "kelp-harbour", "name": "Kelp Harbour", "firstHigh": "2026-01-01T01:05:00Z", "meanHighM": 5.6, "meanLowM": 0.4 }
+]
