@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// tidepool <port> [YYYY-MM-DD] [--units m|ft]   print the day's tide table (UTC)
+// tidepool <port> [YYYY-MM-DD]   print the day's tide table (UTC)
 // tidepool --list                list the known ports
-// Add --format text|json|csv (or --json) anywhere for machine-readable output.
+// Add --units m|ft anywhere for metres or feet, and --format text|json|csv
+// (or --json) anywhere for machine-readable output.
 import { listPorts, findPort, tideTable } from "./tides.js";
 import { toCsv } from "./format.js";
 
 const USAGE =
-  "usage: tidepool <port> [YYYY-MM-DD] [--units m|ft]\n" +
+  "usage: tidepool <port> [YYYY-MM-DD]\n" +
   "       tidepool --list\n" +
-  "       tidepool ... [--format text|json|csv] [--json]";
+  "       tidepool ... [--units m|ft] [--format text|json|csv] [--json]";
 const FORMATS = ["text", "json", "csv"];
 const ROW_FIELDS = ["port", "date", "at", "time", "type", "height", "unit", "timezone"];
 
@@ -128,7 +129,12 @@ function main(argv) {
     timezone: "UTC",
   }));
   if (opts.format === "json") printJson(records);
-  else process.stdout.write(toCsv(ROW_FIELDS, records));
+  else {
+    // CSV is text, so keep one decimal on whole feet too ("2.0", not "2").
+    const rows =
+      opts.units === "ft" ? records.map((r) => ({ ...r, height: r.height.toFixed(1) })) : records;
+    process.stdout.write(toCsv(ROW_FIELDS, rows));
+  }
   return 0;
 }
 
