@@ -92,6 +92,36 @@ test("JSON and CSV share the selected units and rounded heights", () => {
   assert.match(csv.stdout, /09:24,low,2,ft,UTC\n/);
 });
 
+test("JSON and CSV preserve raw metre precision by default and with --units=m", () => {
+  for (const format of ["json", "csv"]) {
+    for (const units of [[], ["--units=m"]]) {
+      // Change only the child process's in-memory port to expose rounding.
+      const script = `
+        import { findPort } from ${JSON.stringify(new URL("../src/tides.js", import.meta.url).href)};
+        const port = findPort("gull-point");
+        port.meanHighM = 4.234;
+        port.meanLowM = 0.678;
+        process.argv = ${JSON.stringify([process.execPath, CLI, "gull-point", "2026-01-01", `--format=${format}`, ...units])};
+        await import(${JSON.stringify(new URL("../src/cli.js", import.meta.url).href)});
+      `;
+      const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
+      assert.equal(r.status, 0);
+      assert.equal(r.stderr, "");
+      if (format === "json") {
+        assert.deepEqual(JSON.parse(r.stdout).map(({ height, unit }) => ({ height, unit })), [
+          { height: 4.234, unit: "m" },
+          { height: 0.678, unit: "m" },
+          { height: 4.234, unit: "m" },
+          { height: 0.678, unit: "m" },
+        ]);
+      } else {
+        assert.match(r.stdout, /03:12,high,4\.234,m,UTC\n/);
+        assert.match(r.stdout, /09:24,low,0\.678,m,UTC\n/);
+      }
+    }
+  }
+});
+
 test("--list text is unchanged", () => {
   const r = run("--list");
   assert.equal(r.code, 0);

@@ -66,7 +66,7 @@ function printJson(value) {
   process.stdout.write(JSON.stringify(value, null, 2) + "\n");
 }
 
-// Keep conversion and rounding shared by text and machine-readable output.
+// Round displayed heights and converted feet to one decimal.
 function formatHeight(heightM, units) {
   const height = units === "ft" ? heightM * 3.28084 : heightM;
   return { height: Number(height.toFixed(1)), unit: units };
@@ -122,7 +122,9 @@ function main(argv) {
     at: row.at,
     time: row.time,
     type: row.type,
-    ...formatHeight(row.heightM, opts.units),
+    // Preserve raw metre precision in machine-readable output.
+    height: opts.units === "m" ? row.heightM : formatHeight(row.heightM, opts.units).height,
+    unit: opts.units,
     timezone: "UTC",
   }));
   if (opts.format === "json") printJson(records);
