@@ -6,8 +6,12 @@ in the [Mezkaa](https://github.com/BugSquad/mezkaa.ai) manual.
 ```sh
 node src/cli.js --list
 node src/cli.js gull-point 2026-03-14
+node src/cli.js gull-point 2026-03-14 --units ft
 npm test
 ```
+
+Heights default to metres. Add `--units ft` (or `--units=ft`) anywhere on the
+command line for feet, or `--units m` for metres, in any output format.
 
 Add `--format text|json|csv` (or `--format=<value>`) anywhere on the command
 line to choose the output; `--json` is short for `--format json`. Text is the
