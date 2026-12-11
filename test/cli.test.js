@@ -1,5 +1,5 @@
 // End-to-end tests for src/cli.js: run the CLI in a child process and check
-// its stdout, stderr and exit code for each output format.
+// its stdout, stderr and exit code for each output format and height unit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,8 +23,73 @@ const GULL_TEXT =
 test("text stays the default and is unchanged", () => {
   const r = run("gull-point", "2026-01-01");
   assert.equal(r.code, 0);
+  assert.equal(r.stderr, "");
   assert.equal(r.stdout, GULL_TEXT);
   assert.equal(run("gull-point", "2026-01-01", "--format", "text").stdout, GULL_TEXT);
+});
+
+test("--units ft converts high and low waters wherever the option appears", () => {
+  const expected =
+    "Gull Point, 2026-01-01 (UTC)\n" +
+    "  03:12  high  13.8 ft\n" +
+    "  09:24  low   2.0 ft\n" +
+    "  15:37  high  13.8 ft\n" +
+    "  21:49  low   2.0 ft\n";
+  for (const args of [
+    ["gull-point", "2026-01-01", "--units", "ft"],
+    ["--units", "ft", "gull-point", "2026-01-01"],
+    ["gull-point", "--units", "ft", "2026-01-01"],
+    ["gull-point", "2026-01-01", "--units=ft"],
+  ]) {
+    assert.deepEqual(run(...args), { code: 0, stdout: expected, stderr: "" });
+  }
+});
+
+test("explicit metres match the default output byte for byte", () => {
+  for (const option of [["--units=m"], ["--units", "m"]]) {
+    assert.deepEqual(run("gull-point", "2026-01-01", ...option), {
+      code: 0,
+      stdout: GULL_TEXT,
+      stderr: "",
+    });
+  }
+});
+
+test("unsupported or missing units fail before printing any output", () => {
+  for (const value of ["yd", "M", "FT", "metres", ""]) {
+    for (const option of [["--units", value], [`--units=${value}`]]) {
+      assert.deepEqual(run("gull-point", ...option), {
+        code: 1,
+        stdout: "",
+        stderr: `unknown units: ${value} (use m or ft)\n`,
+      });
+    }
+  }
+  for (const args of [["gull-point", "--units"], ["gull-point", "--units", "--json"]]) {
+    assert.deepEqual(run(...args), {
+      code: 1,
+      stdout: "",
+      stderr: "unknown units:  (use m or ft)\n",
+    });
+  }
+});
+
+test("JSON and CSV share the selected units and rounded heights", () => {
+  const json = run("--units=ft", "gull-point", "2026-01-01", "--json");
+  assert.equal(json.code, 0);
+  assert.equal(json.stderr, "");
+  const rows = JSON.parse(json.stdout);
+  assert.deepEqual(rows.map(({ height, unit }) => ({ height, unit })), [
+    { height: 13.8, unit: "ft" },
+    { height: 2, unit: "ft" },
+    { height: 13.8, unit: "ft" },
+    { height: 2, unit: "ft" },
+  ]);
+  const csv = run("gull-point", "--units", "ft", "2026-01-01", "--format=csv");
+  assert.equal(csv.code, 0);
+  assert.equal(csv.stderr, "");
+  assert.match(csv.stdout, /03:12,high,13\.8,ft,UTC\n/);
+  assert.match(csv.stdout, /09:24,low,2,ft,UTC\n/);
 });
 
 test("--list text is unchanged", () => {
@@ -97,7 +162,7 @@ test("--list and --help are recognised after other arguments", () => {
   assert.equal(run("--json", "--list").code, 0);
   const help = run("gull-point", "--help");
   assert.equal(help.code, 0);
-  assert.match(help.stdout, /^usage: tidepool <port> \[YYYY-MM-DD\]\n/);
+  assert.match(help.stdout, /^usage: tidepool <port> \[YYYY-MM-DD\] \[--units m\|ft\]\n/);
   assert.match(help.stdout, /--format text\|json\|csv/);
 });
 
@@ -133,8 +198,11 @@ test("--json with no port prints the usage and exits 1", () => {
 
 test("no arguments prints the usage and exits 1; --help exits 0", () => {
   assert.equal(run().code, 1);
-  assert.equal(run("--help").code, 0);
-  assert.equal(run().stdout, run("--help").stdout);
+  const help = run("--help");
+  assert.equal(help.code, 0);
+  assert.equal(help.stderr, "");
+  assert.match(help.stdout, /\[--units m\|ft\]/);
+  assert.equal(run().stdout, help.stdout);
 });
 
 test("a bad date in json leaves stdout empty and exits 1", () => {
