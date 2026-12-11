@@ -16,7 +16,8 @@ export function findPort(id) {
   return ports.find((p) => p.id === id) ?? null;
 }
 
-// The high and low waters of one UTC day, in time order.
+// The high and low waters of one UTC day, in time order. `time` is HH:MM
+// (seconds dropped); `at` is the full UTC instant, seconds kept.
 export function tideTable(portId, date) {
   const port = findPort(portId);
   if (!port) throw new Error(`unknown port: ${portId}`);
@@ -30,10 +31,12 @@ export function tideTable(portId, date) {
   for (; t < dayEnd; t += half) {
     if (t < dayStart) continue;
     const high = Math.round((t - first) / half) % 2 === 0;
+    const at = new Date(t).toISOString();
     out.push({
-      time: new Date(t).toISOString().slice(11, 16),
+      time: at.slice(11, 16),
       type: high ? "high" : "low",
       heightM: high ? port.meanHighM : port.meanLowM,
+      at,
     });
   }
   return out;
