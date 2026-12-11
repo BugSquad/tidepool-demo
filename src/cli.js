@@ -1,27 +1,101 @@
 #!/usr/bin/env node
 // tidepool <port> [YYYY-MM-DD]   print the day's tide table (UTC)
 // tidepool --list                list the known ports
+// Add --format text|json|csv (or --json) anywhere for machine-readable output.
 import { listPorts, findPort, tideTable } from "./tides.js";
+import { toCsv } from "./format.js";
 
-const [arg, date = new Date().toISOString().slice(0, 10)] = process.argv.slice(2);
+const USAGE =
+  "usage: tidepool <port> [YYYY-MM-DD]\n" +
+  "       tidepool --list\n" +
+  "       tidepool ... [--format text|json|csv] [--json]";
+const FORMATS = ["text", "json", "csv"];
+const ROW_FIELDS = ["port", "date", "at", "time", "type", "height", "unit", "timezone"];
 
-if (!arg || arg === "--help") {
-  console.log("usage: tidepool <port> [YYYY-MM-DD]\n       tidepool --list");
-  process.exit(arg ? 0 : 1);
+function parseArgs(argv) {
+  const opts = { help: false, list: false, format: "text", formatError: null, positional: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--help") opts.help = true;
+    else if (a === "--list") opts.list = true;
+    else if (a === "--json") opts.format = "json";
+    else if (a === "--format" || a.startsWith("--format=")) {
+      let value;
+      if (a === "--format") {
+        const next = argv[i + 1];
+        if (next !== undefined && !next.startsWith("--")) {
+          value = next;
+          i++;
+        } else {
+          value = "";
+        }
+      } else {
+        value = a.slice("--format=".length);
+      }
+      if (FORMATS.includes(value)) opts.format = value;
+      else if (opts.formatError === null) opts.formatError = value;
+    } else opts.positional.push(a);
+  }
+  return opts;
 }
 
-if (arg === "--list") {
-  for (const p of listPorts()) console.log(`${p.id.padEnd(14)} ${p.name}`);
-  process.exit(0);
+function printJson(value) {
+  process.stdout.write(JSON.stringify(value, null, 2) + "\n");
 }
 
-const port = findPort(arg);
-if (!port) {
-  console.error(`unknown port: ${arg} (try --list)`);
-  process.exit(1);
+function main(argv) {
+  const opts = parseArgs(argv);
+
+  if (opts.formatError !== null) {
+    console.error(`unknown format: ${opts.formatError} (try text, json or csv)`);
+    return 1;
+  }
+
+  const [arg, date = new Date().toISOString().slice(0, 10)] = opts.positional;
+
+  if (opts.help || (!arg && !opts.list)) {
+    console.log(USAGE);
+    return opts.help ? 0 : 1;
+  }
+
+  if (opts.list) {
+    const ports = listPorts();
+    if (opts.format === "json") printJson(ports);
+    else if (opts.format === "csv") process.stdout.write(toCsv(["id", "name"], ports));
+    else for (const p of ports) console.log(`${p.id.padEnd(14)} ${p.name}`);
+    return 0;
+  }
+
+  const port = findPort(arg);
+  if (!port) {
+    console.error(`unknown port: ${arg} (try --list)`);
+    return 1;
+  }
+
+  if (opts.format === "text") {
+    console.log(`${port.name}, ${date} (UTC)`);
+    for (const row of tideTable(arg, date)) {
+      console.log(`  ${row.time}  ${row.type.padEnd(4)}  ${row.heightM.toFixed(1)} m`);
+    }
+    return 0;
+  }
+
+  // Build every row before printing, so a bad date leaves stdout empty.
+  const records = tideTable(arg, date).map((row) => ({
+    port: port.id,
+    date,
+    at: row.at,
+    time: row.time,
+    type: row.type,
+    height: row.heightM,
+    unit: "m",
+    timezone: "UTC",
+  }));
+  if (opts.format === "json") printJson(records);
+  else process.stdout.write(toCsv(ROW_FIELDS, records));
+  return 0;
 }
 
-console.log(`${port.name}, ${date} (UTC)`);
-for (const row of tideTable(arg, date)) {
-  console.log(`  ${row.time}  ${row.type.padEnd(4)}  ${row.heightM.toFixed(1)} m`);
-}
+// Set the exit code rather than calling process.exit(), so piped stdout is
+// flushed before the process ends.
+process.exitCode = main(process.argv.slice(2));
