@@ -6,8 +6,27 @@ in the [Mezkaa](https://github.com/BugSquad/mezkaa.ai) manual.
 ```sh
 node src/cli.js --list
 node src/cli.js gull-point 2026-03-14
+node src/cli.js gull-point 2026-03-14 --units ft
 npm test
 ```
+
+Add `--next` after a port, instead of a date, for the next high and low water
+from now and the time left until each. A water after midnight UTC shows its
+date as well as its time. `--units` and `--format` work with it too; JSON and
+CSV rows carry `port, at, time, type, height, unit, timezone, minutesLeft`.
+
+```sh
+node src/cli.js gull-point --next
+```
+
+```text
+Gull Point, next tides from 12:32 UTC
+  high 14:37 UTC, in 2 h 05 min, 4.2 m
+  low 20:49 UTC, in 8 h 17 min, 0.6 m
+```
+
+Heights default to metres. Add `--units ft` (or `--units=ft`) anywhere on the
+command line for feet, or `--units m` for metres, in any output format.
 
 Add `--format text|json|csv` (or `--format=<value>`) anywhere on the command
 line to choose the output; `--json` is short for `--format json`. Text is the
